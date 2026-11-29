@@ -55,6 +55,7 @@ from bot.utils.inflight import (
 	mark_inflight,
 	pop_inflight_messages,
 	clear_inflight,
+	remove_inflight_message,
 )
 from bot.browser_auth import notify_admin_auth_required
 
@@ -193,12 +194,25 @@ async def process_job(job: Dict, bot: Bot):
 				return
 
 			try:
-				await bot.edit_message_text(
-					chat_id=chat_id,
-					message_id=progress_message_id or message_id,
-					text=text,
-				)
-				progress_text = text
+				if progress_message_id is None:
+					replacement = await bot.send_message(
+						chat_id=chat_id,
+						text=text,
+					)
+					progress_message_id = replacement.message_id
+					progress_text = text
+					await mark_inflight(
+						user_id,
+						inflight_key,
+						replacement.message_id,
+					)
+				else:
+					await bot.edit_message_text(
+						chat_id=chat_id,
+						message_id=progress_message_id,
+						text=text,
+					)
+					progress_text = text
 			except BadRequest as e:
 				error_text = str(e).lower()
 				if "message is not modified" in error_text:
@@ -298,11 +312,34 @@ async def process_job(job: Dict, bot: Bot):
 		message_id = job["message_id"]
 		url = job["url"]
 		inflight_key = str(job.get("inflight_key", url))
+		progress_message_id = message_id
 
 		ctx = DownloadContext(
 			user_id=user_id,
 			video_url=url,
 		)
+
+		try:
+			await bot.delete_message(
+				chat_id=chat_id,
+				message_id=message_id,
+			)
+			await remove_inflight_message(user_id, inflight_key, message_id)
+			progress_message_id = None
+			logger.info(
+				"[worker] removed queued status message "
+				"(chat_id=%s, message_id=%s)",
+				chat_id,
+				message_id,
+			)
+		except TelegramError as e:
+			logger.warning(
+				"[worker] failed to remove queued status message "
+				"(chat_id=%s, message_id=%s): %s",
+				chat_id,
+				message_id,
+				e,
+			)
 
 		loop = asyncio.get_running_loop()
 		ctx.on_progress = lambda stage, data: loop.call_soon_threadsafe(

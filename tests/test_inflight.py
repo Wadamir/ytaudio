@@ -4,6 +4,7 @@ from bot.utils.inflight import (
 	canonical_inflight_key,
 	mark_inflight,
 	pop_inflight_messages,
+	remove_inflight_message,
 )
 
 
@@ -22,6 +23,16 @@ class InflightTests(unittest.IsolatedAsyncioTestCase):
 			await pop_inflight_messages(123, first_key),
 			[1, 2],
 		)
+
+	async def test_remove_inflight_message_keeps_remaining_messages(self):
+		url = "https://youtu.be/abc123"
+		key = canonical_inflight_key(url)
+		await mark_inflight(123, key, 1)
+		await mark_inflight(123, key, 2)
+
+		self.assertTrue(await remove_inflight_message(123, key, 1))
+		self.assertFalse(await remove_inflight_message(123, key, 999))
+		self.assertEqual(await pop_inflight_messages(123, key), [2])
 
 	def test_non_youtube_urls_are_preserved(self):
 		url = "https://example.com/audio?id=1"

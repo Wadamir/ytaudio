@@ -82,6 +82,19 @@ async def mark_inflight(
 async def get_inflight_messages(user_id: int, url: str) -> List[int]:
 	async with _lock:
 		return list(_inflight.get((user_id, url), {}).get("messages", []))
+
+async def remove_inflight_message(user_id: int, url: str, message_id: int) -> bool:
+	async with _lock:
+		key = (user_id, url)
+		entry = _inflight.get(key)
+		if not entry:
+			return False
+
+		try:
+			entry["messages"].remove(message_id)
+		except ValueError:
+			return False
+		return True
 	
 # async def add_inflight_message(user_id: int, url: str, message_id: int):
 # 	async with _lock:
