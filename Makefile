@@ -15,9 +15,10 @@ help:
 	@echo "  make restart    - Completely restart bot infrastructure with fresh configurations"
 	@echo "  make status     - Show actual status of infrastructure containers"
 	@echo "  make logs       - Follow latest container runtime output streams"
+	@echo "  make clean      - Safely remove unused build cache and dangling images to save space"
 	@echo "  make db-reset   - Safely clear internal database and force clean rebuild with no-cache flag"
 	@echo "  make full-reset - Pull latest changes via git, reset database, and rebuild entire stack with no-cache"
-	@echo "  make auth      - Start YouTube manual authorization browser service"
+	@echo "  make auth       - Start YouTube manual authorization browser service"
 	@echo "  make auth-logs  - Follow YouTube authorization browser logs"
 
 # Build image and launch container infrastructure
@@ -46,8 +47,14 @@ auth:
 auth-logs:
 	docker compose -f docker-compose.dev.yml logs -f youtube-auth
 
+# Prune unused docker build cache and dangling images to avoid disk exhaustion
+clean:
+	@echo "Pruning unused build layers and dangling images..."
+	docker builder prune -f
+	docker image prune -f
+
 # Remove internal database state structures and perform a forced clean image rebuild without cache
-db-reset:
+db-reset: clean
 	@if [ -f $(DB_FILE_PATH) ]; then \
 		docker compose down; \
 		rm -f $(DB_FILE_PATH); \
@@ -60,7 +67,7 @@ db-reset:
 	fi
 
 # Complete pipeline: fetch production changes, wipe state tables, and re-compile application layers cleanly
-full-reset:
+full-reset: clean
 	@echo "Starting full repository update and environment rebuild workflow..."
 	git pull --rebase
 	@if [ -f $(DB_FILE_PATH) ]; then \
