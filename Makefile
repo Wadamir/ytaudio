@@ -65,6 +65,7 @@ db-reset: clean
 		docker compose down; \
 		docker compose build --no-cache && docker compose up -d; \
 	fi
+	clean
 
 # Complete pipeline: fetch production changes, wipe state tables, and re-compile application layers cleanly
 full-reset: clean
@@ -77,6 +78,7 @@ full-reset: clean
 	else \
 		docker compose down; \
 	fi
+	clean
 	docker compose build --no-cache
 	docker compose up -d
 	@echo "Forced clean pipeline full-reset execution completed successfully."
