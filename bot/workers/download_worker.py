@@ -51,7 +51,11 @@ from bot.pipeline.errors import (
 	DeliveryUnsupportedMethod,
 )
 
-from bot.utils.inflight import pop_inflight_messages, clear_inflight
+from bot.utils.inflight import (
+	mark_inflight,
+	pop_inflight_messages,
+	clear_inflight,
+)
 from bot.browser_auth import notify_admin_auth_required
 
 from bot.config.downloaders import MAX_DURATION_SECONDS
@@ -123,6 +127,7 @@ async def process_job(job: Dict, bot: Bot):
 	progress_status_data: dict = {}
 	progress_variant_index = 0
 	progress_active = True
+	progress_message_id: int | None = None
 	heartbeat_task: asyncio.Task | None = None
 
 	async def update_progress_status(
@@ -133,6 +138,7 @@ async def process_job(job: Dict, bot: Bot):
 	):
 		nonlocal progress_text, progress_status_key
 		nonlocal progress_status_data, progress_variant_index
+		nonlocal progress_message_id
 
 		if not progress_active:
 			return
@@ -189,15 +195,67 @@ async def process_job(job: Dict, bot: Bot):
 			try:
 				await bot.edit_message_text(
 					chat_id=chat_id,
-					message_id=message_id,
+					message_id=progress_message_id or message_id,
 					text=text,
 				)
 				progress_text = text
 			except BadRequest as e:
-				if "message is not modified" not in str(e).lower():
-					logger.warning("[worker] progress notify failed: %s", e)
+				error_text = str(e).lower()
+				if "message is not modified" in error_text:
+					progress_text = text
+					return
+				if any(
+					marker in error_text
+					for marker in (
+						"message can't be edited",
+						"message to edit not found",
+						"message_id_invalid",
+					)
+				):
+					try:
+						replacement = await bot.send_message(
+							chat_id=chat_id,
+							text=text,
+						)
+						progress_message_id = replacement.message_id
+						progress_text = text
+						await mark_inflight(
+							user_id,
+							inflight_key,
+							replacement.message_id,
+						)
+						logger.info(
+							"[worker] replaced inaccessible progress message "
+							"(chat_id=%s, old_message_id=%s, new_message_id=%s)",
+							chat_id,
+							message_id,
+							replacement.message_id,
+						)
+						return
+					except TelegramError as replacement_error:
+						logger.warning(
+							"[worker] progress replacement failed "
+							"(chat_id=%s, message_id=%s): %s",
+							chat_id,
+							progress_message_id or message_id,
+							replacement_error,
+						)
+						return
+				logger.warning(
+					"[worker] progress notify failed "
+					"(chat_id=%s, message_id=%s): %s",
+					chat_id,
+					progress_message_id or message_id,
+					e,
+				)
 			except TelegramError as e:
-				logger.warning("[worker] progress notify failed: %s", e)
+				logger.warning(
+					"[worker] progress notify failed "
+					"(chat_id=%s, message_id=%s): %s",
+					chat_id,
+					progress_message_id or message_id,
+					e,
+				)
 
 	async def handle_progress(stage: DownloadStage, data: dict):
 		if stage == DownloadStage.INFO_READY:
