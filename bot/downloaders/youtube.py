@@ -216,6 +216,12 @@ class YouTubeDownloader(BaseDownloader):
 				return info
 
 			except yt_dlp.utils.DownloadError as e:
+				error_text = str(e).strip().splitlines()[0][:300] or "unknown error"
+				logger.warning(
+					"[downloader] route %s yt-dlp extraction failed: %s",
+					route.key,
+					error_text,
+				)
 				if self._is_youtube_block_error(e):
 					mark_403(route.key)
 					logger.warning(
