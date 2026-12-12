@@ -7,6 +7,7 @@ from unittest.mock import patch
 from bot.db import db
 from bot.downloaders.youtube import YouTubeDownloader
 from bot.downloaders.base import DownloadContext
+from bot.downloaders.errors import NoUnencryptedAudioFormat
 from bot.transport import state, strategy
 from bot.transport.exceptions import is_route_format_error
 from bot.transport.routes import TransportRoute
@@ -86,15 +87,60 @@ class RouteAffinityTests(unittest.TestCase):
 			)
 		)
 
-	def test_youtube_player_clients_use_stable_web_fallbacks(self):
+	def test_youtube_player_clients_use_ytdlp_defaults(self):
 		ytdl = YouTubeDownloader()
 		ctx = DownloadContext(user_id=1, video_url="https://youtu.be/test")
 		opts = ytdl._base_opts(ctx)
 
-		self.assertEqual(
-			opts["extractor_args"]["youtube"]["player_client"],
-			["web_safari", "web_embedded", "web"],
+		self.assertNotIn(
+			"youtube",
+			opts["extractor_args"],
 		)
+
+	def test_format_errors_are_not_classified_as_video_unavailable(self):
+		format_error = RuntimeError(
+			"Requested format is not available"
+		)
+		video_error = RuntimeError(
+			"Video unavailable"
+		)
+
+		self.assertFalse(
+			YouTubeDownloader._is_video_unavailable_error(format_error)
+		)
+		self.assertTrue(
+			YouTubeDownloader._is_video_unavailable_error(video_error)
+		)
+
+	def test_requested_format_error_stops_route_fallback(self):
+		import yt_dlp
+
+		routes = [
+			TransportRoute("direct", None),
+			TransportRoute("http_primary", "http://primary"),
+		]
+		ctx = DownloadContext(user_id=1, video_url="https://youtu.be/test")
+		ytdl = YouTubeDownloader()
+
+		with patch(
+			"bot.downloaders.youtube.iter_routes",
+			return_value=iter(routes),
+		), patch(
+			"bot.downloaders.youtube.yt_dlp.YoutubeDL",
+		) as youtube_dl:
+			instance = youtube_dl.return_value
+			youtube_dl.return_value.__enter__.return_value = instance
+			instance.extract_info.side_effect = yt_dlp.utils.DownloadError(
+				"Requested format is not available"
+			)
+
+			with self.assertRaises(NoUnencryptedAudioFormat):
+				ytdl._extract_info_with_strategy(
+					"https://youtu.be/test",
+					ctx,
+				)
+
+			self.assertEqual(instance.extract_info.call_count, 1)
 
 	def test_image_only_info_is_not_usable_for_audio_download(self):
 		self.assertFalse(

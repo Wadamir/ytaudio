@@ -113,6 +113,16 @@ class YouTubeDownloader(BaseDownloader):
 		))
 
 	@staticmethod
+	def _is_video_unavailable_error(error: Exception) -> bool:
+		message = str(error).lower()
+		return any(marker in message for marker in (
+			"video unavailable",
+			"this video is unavailable",
+			"video has been removed",
+			"private video",
+		))
+
+	@staticmethod
 	def _is_route_connection_error(error: Exception) -> bool:
 		message = str(error).lower()
 		return any(marker in message for marker in (
@@ -242,7 +252,9 @@ class YouTubeDownloader(BaseDownloader):
 						route.key,
 					)
 					last_route_error = e
-					continue
+					raise NoUnencryptedAudioFormat(
+						"No downloadable audio format is available"
+					) from e
 				logger.warning(
 					"[downloader] route %s failed (%s: %s); trying next route",
 					route.key,
@@ -331,9 +343,6 @@ class YouTubeDownloader(BaseDownloader):
 				"User-Agent": profile["user_agent"]
 			},		
 			"extractor_args": {
-				"youtube": {
-					"player_client": ["web_safari", "web_embedded", "web"],
-				},
 				"youtubepot-bgutilhttp": {
 					"base_url": ["http://bgutil-provider:4416"],
 				}
@@ -471,6 +480,10 @@ class YouTubeDownloader(BaseDownloader):
 				raise
 			except Exception as e:
 				format_error = is_route_format_error(e)
+				if format_error:
+					raise NoUnencryptedAudioFormat(
+						"No downloadable audio format is available"
+					) from e
 				if self._is_youtube_block_error(e):
 					mark_403(route.key)
 				if format_error:
@@ -535,10 +548,12 @@ class YouTubeDownloader(BaseDownloader):
 			info = await asyncio.to_thread(
 				lambda: self._extract_info_with_strategy(url, ctx)
 			)
+		except NoUnencryptedAudioFormat:
+			raise
 		except FetchInfoFailed:
 			raise
 		except Exception as e:
-			if "unavailable" in str(e).lower() or "not available" in str(e).lower():
+			if self._is_video_unavailable_error(e):
 				raise VideoUnavailable(f"Video is unavailable: {e}") from e
 			else:
 				raise FetchInfoFailed(f"Failed to get video info: {e}") from e
