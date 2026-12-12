@@ -51,10 +51,9 @@ logging.getLogger("asyncio").setLevel(logging.WARNING)
 
 def _copy_cookie_file(source: Path, destination: Path) -> None:
 	destination.parent.mkdir(parents=True, exist_ok=True)
-	tmp_path = destination.with_name(f"{destination.name}.startup.tmp")
-	tmp_path.write_bytes(source.read_bytes())
-	os.chmod(tmp_path, 0o600)
-	os.replace(tmp_path, destination)
+	# Docker bind-mounted files cannot be replaced atomically; writing to the
+	# mounted path itself keeps the host-side cookies.txt in sync.
+	destination.write_bytes(source.read_bytes())
 	os.chmod(destination, 0o600)
 
 
