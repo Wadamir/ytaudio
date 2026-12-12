@@ -89,6 +89,18 @@ class YouTubeDownloader(BaseDownloader):
 	name = "youtube"
 
 	@staticmethod
+	def normalize_duration(value) -> int | None:
+		if isinstance(value, bool) or not isinstance(value, (int, float)):
+			return None
+		try:
+			number = float(value)
+		except (TypeError, ValueError, OverflowError):
+			return None
+		if number < 0 or number != number or number in (float("inf"), float("-inf")):
+			return None
+		return int(number)
+
+	@staticmethod
 	def _is_youtube_block_error(error: Exception) -> bool:
 		message = str(error).lower()
 		return any(marker in message for marker in (
@@ -164,27 +176,13 @@ class YouTubeDownloader(BaseDownloader):
 		)
 	
 	def _extract_info_with_strategy(self, url: str, ctx: DownloadContext):
-		# Validate local cookie configuration before trying the persisted route.
 		try:
-			logger.info("=== PRE-FLIGHT COOKIE CONFIG DIAGNOSTICS ===")
-
-			try:
-				cookie_file = YTDLP_COOKIES_PATH
-				if not cookie_file.exists():
-					logger.error("[diag] Active cookies file is missing at %s", cookie_file)
-				elif cookie_file.stat().st_size == 0:
-					logger.error("[diag] Active cookies file is empty")
-				else:
-					with open(cookie_file, "r") as f:
-						first_line = f.readline().strip()
-					if "netscape" in first_line.lower() or "cookie" in first_line.lower():
-						logger.info("[diag] cookies.txt layout verified successfully (Netscape format detected)")
-					else:
-						logger.warning("[diag] Active cookies file lacks a Netscape header")
-			except Exception as e:
-				logger.error("[diag] Failed to read or parse cookies.txt file mapping layout: %s", e)
-
-			logger.info("==============================================")
+			cookie_file = YTDLP_COOKIES_PATH
+			logger.debug(
+				"[cookies] active_cookie_file=%s exists=%s",
+				cookie_file,
+				cookie_file.is_file(),
+			)
 		except Exception as diag_global_err:
 			logger.error("[diag-global] Diagnostic sequence interrupted: %s", diag_global_err)
 
@@ -205,7 +203,8 @@ class YouTubeDownloader(BaseDownloader):
 				else:
 					opts.pop("proxy", None)
 
-				info = yt_dlp.YoutubeDL(opts).extract_info(url, download=False)
+				with yt_dlp.YoutubeDL(opts) as ydl:
+					info = ydl.extract_info(url, download=False)
 				if not self._has_audio_format(info):
 					raise yt_dlp.utils.DownloadError(
 						"Only images are available for download"
@@ -314,8 +313,8 @@ class YouTubeDownloader(BaseDownloader):
 			"cookiefile": str(YTDLP_COOKIES_PATH),
 			"quiet": True,
 			"socket_timeout": 30,
-			"retries": YTDLP_RETRIES,
-			"fragment_retries": 3,
+			"retries": 1,
+			"fragment_retries": 1,
 			"skip_unavailable_fragments": True,
 			"noplaylist": YTDLP_NO_PLAYLIST,
 			"js_runtimes": {
@@ -393,24 +392,18 @@ class YouTubeDownloader(BaseDownloader):
 	async def _download_with_retry(self, url: str, opts: dict):
 		last_exc = None
 
-		for attempt in range(1, YTDLP_RETRIES + 1):
-			try:
-				return await asyncio.to_thread(
-					lambda: yt_dlp.YoutubeDL(opts).extract_info(url, download=True)
-				)
-			except Exception as e:
-				if "drm protected" in str(e).lower():
-					raise NoUnencryptedAudioFormat(
-						"No unencrypted audio format is available"
-					) from e
-				if self._is_youtube_block_error(e) or self._is_route_connection_error(e):
-					raise
-				last_exc = e
-				logger.warning(
-					f"[downloader] yt-dlp attempt {attempt}/{YTDLP_RETRIES} failed: {e}"
-				)
+		try:
+			def download():
+				with yt_dlp.YoutubeDL(opts) as ydl:
+					return ydl.extract_info(url, download=True)
 
-		raise last_exc
+			return await asyncio.to_thread(download)
+		except Exception as e:
+			if "drm protected" in str(e).lower():
+				raise NoUnencryptedAudioFormat(
+					"No unencrypted audio format is available"
+				) from e
+			raise
 
 	@staticmethod
 	def _cleanup_partial_download(plan: DownloadPlan) -> None:
@@ -562,8 +555,7 @@ class YouTubeDownloader(BaseDownloader):
 			raise LiveStreamNotSupported("Live streams are not supported")
 		
 		duration = info.get("duration")
-		if not isinstance(duration, int):
-			duration = None
+		duration = self.normalize_duration(duration)
 
 		ctx.video_id = info.get("id")
 		ctx.video_title = info.get("title")			

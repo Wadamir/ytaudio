@@ -29,6 +29,7 @@ from bot.db.db import (
 	get_last_successful_route,
 	init_db,
 	set_last_successful_route,
+	cleanup_stale_download_reservations,
 )
 from bot.i18n.validate import validate_translations
 from bot.handlers import register_handlers
@@ -273,6 +274,7 @@ async def initialize_application_with_retries(app: Application) -> None:
 def main():
 	sync_cookie_files_by_mtime()
 	init_db()
+	cleanup_stale_download_reservations()
 	validate_translations()
 
 	loop = asyncio.new_event_loop()

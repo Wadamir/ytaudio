@@ -1,3 +1,4 @@
+import asyncio
 import logging
 
 from telegram import Update # type: ignore
@@ -41,12 +42,16 @@ async def ensure_admin_keyboard_visible(
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 	if not update.message or not update.message.text:
 		return
-	
-	logger.info("Received message: %s", update.message.text)
 
 	user = update.effective_user
+	logger.info(
+		"[message] received user_id=%s kind=%s",
+		user.id,
+		"command" if update.message.text.startswith("/") else "download_request",
+	)
+
 	message = update.message
-	register_user(user)
+	await asyncio.to_thread(register_user, user)
 
 	lang = get_user_language(user.id)
 	reply_markup = get_main_keyboard_for_context(user.id, context)
@@ -99,7 +104,11 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 			)
 			return
 
-		allowed, used, limit, plan = reserve_download_slot(user.id, url)
+		allowed, used, limit, plan = await asyncio.to_thread(
+			reserve_download_slot,
+			user.id,
+			url,
+		)
 		if not allowed:
 			await clear_inflight(user.id, inflight_key)
 			await status_msg.edit_text(
@@ -124,13 +133,20 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 			"inflight_key": inflight_key,
 		}
 
-		await download_queue.put(job)
+		accepted = await download_queue.put(job)
+		if not accepted:
+			await clear_inflight(user.id, inflight_key)
+			await asyncio.to_thread(clear_download_reservation, user.id, url)
+			await status_msg.edit_text(
+				"Too many pending downloads. Please wait for one to finish."
+			)
+			return
 	except Exception as e:
 		logger.error("Failed to enqueue download job: %s", e)
 		await message.reply_text(
 			tr_user(user.id, "failed_worker"),
 			reply_markup=reply_markup,
 		)
-		clear_download_reservation(user.id, url)
+		await asyncio.to_thread(clear_download_reservation, user.id, url)
 		await clear_inflight(user.id, inflight_key)
 		raise e

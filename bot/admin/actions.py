@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import os
 import shutil
@@ -33,7 +34,7 @@ def build_system_info_text() -> str:
     else:
         uptime_text = f"{uptime_minutes}m"
 
-    cpu_usage = psutil.cpu_percent(interval=0.1)
+    cpu_usage = psutil.cpu_percent(interval=None)
     system_memory = psutil.virtual_memory()
     bot_memory = psutil.Process(os.getpid()).memory_info().rss
 
@@ -64,7 +65,7 @@ async def system_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )		
         return
 
-    text = build_system_info_text()
+    text = await asyncio.to_thread(build_system_info_text)
     await update.message.reply_text(
         text,
         parse_mode="HTML",

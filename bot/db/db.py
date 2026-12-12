@@ -1,5 +1,6 @@
 import os
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional
 from datetime import timedelta
@@ -12,14 +13,23 @@ DB_PATH = Path(os.getenv("DB_PATH", "/storage/db/bot.sqlite3"))
 # --------------------------------------------------
 # Connection
 # --------------------------------------------------
+@contextmanager
 def get_conn():
 	DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 	conn = sqlite3.connect(
 		DB_PATH,
-		check_same_thread=False
+		check_same_thread=False,
+		timeout=5.0,
 	)
 	conn.execute("PRAGMA foreign_keys = ON;")
-	return conn
+	conn.execute("PRAGMA busy_timeout = 5000;")
+	try:
+		yield conn
+	except Exception:
+		conn.rollback()
+		raise
+	finally:
+		conn.close()
 
 
 
@@ -286,6 +296,11 @@ def init_db():
 		conn.execute("""
 			CREATE INDEX IF NOT EXISTS idx_donations_provider_created_at
 			ON donations (provider, created_at);
+		""")
+		conn.execute("""
+			CREATE UNIQUE INDEX IF NOT EXISTS idx_donations_telegram_charge_id
+			ON donations(telegram_charge_id)
+			WHERE telegram_charge_id IS NOT NULL;
 		""")
 
 		conn.commit()
@@ -732,6 +747,17 @@ def clear_download_reservation(user_id: int, video_url: str) -> None:
 			WHERE user_id = ? AND video_url = ?
 		""", (user_id, video_url))
 		conn.commit()
+
+
+def cleanup_stale_download_reservations() -> int:
+	today = utc_today_iso()
+	with get_conn() as conn:
+		cur = conn.execute("""
+			DELETE FROM download_reservations
+			WHERE DATE(created_at) != ?
+		""", (today,))
+		conn.commit()
+		return cur.rowcount
 	
 
 def can_user_subscribe(user_id: int) -> tuple[bool, int, int, str]:
@@ -981,12 +1007,24 @@ def log_donation(
 	telegram_charge_id: str | None = None,
 	provider_charge_id: str | None = None,
 	status: str = "success",
-) -> None:
+) -> bool:
 	now = utc_now_iso()
 
 	with get_conn() as conn:
-		# insert donation
-		conn.execute("""
+		if telegram_charge_id:
+			cursor = conn.execute(
+				"""
+				SELECT 1 FROM donations
+				WHERE telegram_charge_id = ?
+				LIMIT 1
+				""",
+				(telegram_charge_id,),
+			)
+			if cursor.fetchone():
+				return False
+
+		try:
+			conn.execute("""
 			INSERT INTO donations (
 				user_id,
 				provider,
@@ -1013,9 +1051,13 @@ def log_donation(
 			provider_charge_id,
 			status,				
 			now,
-		))
+			))
+		except sqlite3.IntegrityError:
+			conn.rollback()
+			return False
 
 		conn.commit()
+		return True
 		
 
 def extend_supporter(user_id: int, days: float) -> None:

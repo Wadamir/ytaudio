@@ -8,6 +8,13 @@ from bot.i18n.helpers import tr_user
 
 logger = logging.getLogger(__name__)
 
+INVOICE_OPTIONS = {
+	"donate_10": 10,
+	"donate_100": 100,
+	"donate_300": 300,
+	"donate_500": 500,
+}
+
 
 async def precheckout_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
 	logger.info("Pre-checkout query received")
@@ -15,8 +22,17 @@ async def precheckout_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
 	query = update.pre_checkout_query
 	if not query:
 		return
-	
-	await query.answer(ok=True)
+
+	expected_amount = INVOICE_OPTIONS.get(query.invoice_payload)
+	valid = (
+		expected_amount is not None
+		and query.currency == "XTR"
+		and query.total_amount == expected_amount
+	)
+	await query.answer(
+		ok=valid,
+		error_message="Invalid invoice payload or amount" if not valid else None,
+	)
 	
 
 async def successful_payment_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -26,11 +42,18 @@ async def successful_payment_handler(update: Update, context: ContextTypes.DEFAU
 
 	payment = update.message.successful_payment
 	stars = payment.total_amount
-	
+	if (
+		payment.invoice_payload not in INVOICE_OPTIONS
+		or payment.currency != "XTR"
+		or payment.total_amount != INVOICE_OPTIONS[payment.invoice_payload]
+	):
+		logger.warning("[payment] rejected mismatched successful payment")
+		await update.message.reply_text("Payment rejected: invalid invoice.")
+		return
+
 	user_id = update.effective_user.id
-	
-	# --- Log the donation in the database ---
-	log_donation(
+
+	created = log_donation(
 		user_id=user_id,
 		amount=stars,
 		currency="XTR",
@@ -42,9 +65,10 @@ async def successful_payment_handler(update: Update, context: ContextTypes.DEFAU
 		status="success",
 	)
 
-	# --- Extend supporter status ---
-	days = stars // 10  # 10 stars = 1 day of supporter
-	extend_supporter(user_id, days)
+	if created:
+		days = stars // 10
+		if days > 0:
+			extend_supporter(user_id, days)
 
 	await update.message.reply_text(
 		tr_user(user_id, "donation_thanks", stars=stars)

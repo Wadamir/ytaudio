@@ -127,6 +127,7 @@ async def process_job(job: Dict, bot: Bot):
 	progress_active = True
 	progress_message_id: int | None = None
 	heartbeat_task: asyncio.Task | None = None
+	progress_tasks: set[asyncio.Task] = set()
 
 	async def update_progress_status(
 		*,
@@ -339,8 +340,18 @@ async def process_job(job: Dict, bot: Bot):
 			)
 
 		loop = asyncio.get_running_loop()
+
+		def create_progress_task(stage, data):
+			task = asyncio.create_task(
+				handle_progress(stage, data),
+				name=f"youtube-progress-{ctx.user_id}",
+			)
+			progress_tasks.add(task)
+			task.add_done_callback(progress_tasks.discard)
+			return task
+
 		ctx.on_progress = lambda stage, data: loop.call_soon_threadsafe(
-			lambda: asyncio.create_task(handle_progress(stage, data))
+			lambda: create_progress_task(stage, data)
 		)
 
 		# notify user
@@ -655,6 +666,17 @@ async def process_job(job: Dict, bot: Bot):
 				logger.exception("[worker] failed to update inflight messages: %s", e)
 				await clear_inflight(ctx.user_id, inflight_key or ctx.video_url)
 		finally:
-			clear_download_reservation(ctx.user_id, ctx.video_url)
+			progress_active = False
+			if heartbeat_task is not None:
+				heartbeat_task.cancel()
+			for task in tuple(progress_tasks):
+				task.cancel()
+			if progress_tasks:
+				await asyncio.gather(*progress_tasks, return_exceptions=True)
+			await asyncio.to_thread(
+				clear_download_reservation,
+				ctx.user_id,
+				ctx.video_url,
+			)
 			cleanup_files(ctx.downloaded_files)
 			cleanup_files(ctx.output_files)

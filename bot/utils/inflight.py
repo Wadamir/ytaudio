@@ -10,6 +10,18 @@ class InflightEntry(TypedDict):
 	messages: List[int]
 
 _inflight: Dict[Tuple[int, str], InflightEntry] = {}
+INFLIGHT_TTL_SECONDS = 2 * 60 * 60
+
+
+def _purge_expired_inflight(now: float | None = None) -> None:
+	current = time.time() if now is None else now
+	expired = [
+		key
+		for key, entry in _inflight.items()
+		if current - entry["started_at"] >= INFLIGHT_TTL_SECONDS
+	]
+	for key in expired:
+		_inflight.pop(key, None)
 
 
 def canonical_inflight_key(url: str) -> str:
@@ -41,6 +53,7 @@ def canonical_inflight_key(url: str) -> str:
 
 async def is_inflight(user_id: int, url: str) -> bool:
 	async with _lock:
+		_purge_expired_inflight()
 		return (user_id, url) in _inflight
 
 # async def mark_inflight(user_id: int, url: str, message_id: int):
@@ -66,6 +79,7 @@ async def mark_inflight(
 	False if already existed.
 	"""
 	async with _lock:
+		_purge_expired_inflight()
 		key = (user_id, url)
 		entry = _inflight.get(key)
 
@@ -81,10 +95,12 @@ async def mark_inflight(
 
 async def get_inflight_messages(user_id: int, url: str) -> List[int]:
 	async with _lock:
+		_purge_expired_inflight()
 		return list(_inflight.get((user_id, url), {}).get("messages", []))
 
 async def remove_inflight_message(user_id: int, url: str, message_id: int) -> bool:
 	async with _lock:
+		_purge_expired_inflight()
 		key = (user_id, url)
 		entry = _inflight.get(key)
 		if not entry:
@@ -104,6 +120,7 @@ async def remove_inflight_message(user_id: int, url: str, message_id: int) -> bo
 
 async def pop_inflight_messages(user_id: int, url: str) -> List[int]:
 	async with _lock:
+		_purge_expired_inflight()
 		return list(_inflight.pop((user_id, url), {}).get("messages", []))
 
 async def clear_inflight(user_id: int, url: str):

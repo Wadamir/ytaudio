@@ -125,6 +125,7 @@ class RouteAffinityTests(unittest.TestCase):
 			"bot.downloaders.youtube.yt_dlp.YoutubeDL",
 		) as youtube_dl:
 			instance = youtube_dl.return_value
+			youtube_dl.return_value.__enter__.return_value = instance
 			instance.extract_info.side_effect = [
 				yt_dlp.utils.DownloadError("Incomplete data received"),
 				{"formats": [{"acodec": "opus", "vcodec": "none"}]},
@@ -153,6 +154,7 @@ class RouteAffinityTests(unittest.TestCase):
 			"bot.downloaders.youtube.yt_dlp.YoutubeDL",
 		) as youtube_dl:
 			instance = youtube_dl.return_value
+			youtube_dl.return_value.__enter__.return_value = instance
 			instance.extract_info.side_effect = [
 				ValueError("Unexpected extractor payload"),
 				{"formats": [{"acodec": "opus", "vcodec": "none"}]},
