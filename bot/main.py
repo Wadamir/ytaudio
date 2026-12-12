@@ -18,7 +18,6 @@ from telegram.request import HTTPXRequest
 
 from bot.config.downloaders import (
 	YTDLP_COOKIES_PATH,
-	YTDLP_INITIAL_COOKIES_PATH,
 )
 from bot.config.network import (
 	TG_PROXY_TYPE,
@@ -48,40 +47,6 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("telegram").setLevel(logging.WARNING)
 logging.getLogger("telegram.ext").setLevel(logging.WARNING)
 logging.getLogger("asyncio").setLevel(logging.WARNING)
-
-
-def _copy_cookie_file(source: Path, destination: Path) -> None:
-	destination.parent.mkdir(parents=True, exist_ok=True)
-	# Docker bind-mounted files cannot be replaced atomically; writing to the
-	# mounted path itself keeps the host-side cookies.txt in sync.
-	destination.write_bytes(source.read_bytes())
-	os.chmod(destination, 0o600)
-
-
-def sync_cookie_files_by_mtime() -> None:
-	root_cookies = YTDLP_INITIAL_COOKIES_PATH
-	auth_cookies = YTDLP_COOKIES_PATH
-	if root_cookies.resolve() == auth_cookies.resolve():
-		return
-
-	root_valid = root_cookies.is_file() and root_cookies.stat().st_size > 0
-	auth_valid = auth_cookies.is_file() and auth_cookies.stat().st_size > 0
-	if not root_valid and not auth_valid:
-		logging.warning("[cookies] Neither cookie file contains data; skipping sync")
-		return
-
-	if root_valid and (
-		not auth_valid
-		or root_cookies.stat().st_mtime_ns > auth_cookies.stat().st_mtime_ns
-	):
-		_copy_cookie_file(root_cookies, auth_cookies)
-		logging.info("[cookies] Root cookies are newer; updated auth cookie file")
-	elif auth_valid and (
-		not root_valid
-		or auth_cookies.stat().st_mtime_ns > root_cookies.stat().st_mtime_ns
-	):
-		_copy_cookie_file(auth_cookies, root_cookies)
-		logging.info("[cookies] Auth cookies are newer; updated root cookie file")
 
 
 async def probe_telegram_route(
@@ -272,7 +237,6 @@ async def initialize_application_with_retries(app: Application) -> None:
 
 
 def main():
-	sync_cookie_files_by_mtime()
 	init_db()
 	cleanup_stale_download_reservations()
 	validate_translations()

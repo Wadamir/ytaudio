@@ -12,13 +12,11 @@ services:
         target: /cookies.txt
         bind:
           create_host_path: false
-      - ./storage/auth:/storage/auth
     environment:
       - PYTHONPATH=/app
       - RESET_DB_ON_START=false
       - YT_ROUTING_MODE=${YT_ROUTING_MODE:-direct_proxy}
-      - YTDLP_COOKIES_PATH=/storage/auth/cookies.txt
-      - YTDLP_INITIAL_COOKIES_PATH=/cookies.txt
+      - YTDLP_COOKIES_PATH=/cookies.txt
     depends_on:
       - bgutil-provider
 

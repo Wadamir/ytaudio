@@ -8,7 +8,6 @@ services:
     volumes:
       - ./storage/audio:/storage/audio
       - ./storage/db:/storage/db
-      - ./storage/auth:/storage/auth
       - type: bind
         source: ./cookies.txt
         target: /cookies.txt
@@ -20,8 +19,7 @@ services:
       - PYTHONPATH=/app
       # Preserve distinct primary/secondary proxies from .env for route selection.
       - YT_ROUTING_MODE=${YT_ROUTING_MODE:-direct_proxy}
-      - YTDLP_COOKIES_PATH=/storage/auth/cookies.txt
-      - YTDLP_INITIAL_COOKIES_PATH=/cookies.txt
+      - YTDLP_COOKIES_PATH=/cookies.txt
     depends_on:
       - bgutil-provider
 
