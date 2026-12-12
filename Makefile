@@ -5,7 +5,7 @@ SHELL := /bin/bash
 BOT_CONTAINER_NAME := tg-ytaudio-bot
 DB_FILE_PATH := storage/db/bot.sqlite3
 
-.PHONY: help up down restart status logs clean db-reset virtues full-reset auth auth-logs
+.PHONY: help up down restart status logs clean db-reset virtues full-reset
 
 # Display available automation commands by default
 help:
@@ -18,16 +18,13 @@ help:
 	@echo "  make clean      - Safely remove unused build cache and dangling images to save space"
 	@echo "  make db-reset   - Safely clear internal database and force clean rebuild with no-cache flag"
 	@echo "  make full-reset - Pull latest changes via git, reset database, and rebuild entire stack with no-cache"
-	@echo "  make auth       - Start YouTube manual authorization browser service"
-	@echo "  make auth-logs  - Follow YouTube authorization browser logs"
-
 # Build image and launch container infrastructure
 up:
 	docker compose up -d --build
 
 # Bring down running container environments and clear networks
 down:
-	docker compose down
+	docker compose down --remove-orphans
 
 # Stop application instances, apply variable configurations and start cleanly
 restart: down up
@@ -40,13 +37,6 @@ status:
 logs:
 	docker compose logs -f bot --tail 50
 
-# Start and inspect the browser used for manual YouTube authorization
-auth:
-	docker compose -f docker-compose.dev.yml up -d --build youtube-auth
-
-auth-logs:
-	docker compose -f docker-compose.dev.yml logs -f youtube-auth
-
 # Prune unused docker build cache and dangling images to avoid disk exhaustion
 clean:
 	@echo "Pruning unused build layers and dangling images..."
@@ -56,13 +46,13 @@ clean:
 # Remove internal database state structures and perform a forced clean image rebuild without cache
 db-reset: clean
 	@if [ -f $(DB_FILE_PATH) ]; then \
-		docker compose down; \
+		docker compose down --remove-orphans; \
 		rm -f $(DB_FILE_PATH); \
 		echo "Database file $(DB_FILE_PATH) successfully removed."; \
 		docker compose build --no-cache && docker compose up -d; \
 	else \
 		echo "Database file $(DB_FILE_PATH) does not exist. Executing forced clean re-build..."; \
-		docker compose down; \
+		docker compose down --remove-orphans; \
 		docker compose build --no-cache && docker compose up -d; \
 	fi
 # 	clean
@@ -72,11 +62,11 @@ full-reset: clean
 	@echo "Starting full repository update and environment rebuild workflow..."
 	git pull --rebase
 	@if [ -f $(DB_FILE_PATH) ]; then \
-		docker compose down; \
+		docker compose down --remove-orphans; \
 		rm -f $(DB_FILE_PATH); \
 		echo "Database state storage dropped successfully."; \
 	else \
-		docker compose down; \
+		docker compose down --remove-orphans; \
 	fi
 # 	clean
 	docker compose build --no-cache

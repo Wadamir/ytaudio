@@ -37,7 +37,6 @@ from bot.downloaders.errors import (
 	DownloadFailed,
 	FetchInfoFailed,
 	NoUnencryptedAudioFormat,
-	YouTubeAuthRequired,
 )
 
 from bot.pipeline.delivery import deliver
@@ -57,8 +56,6 @@ from bot.utils.inflight import (
 	clear_inflight,
 	remove_inflight_message,
 )
-from bot.browser_auth import notify_admin_auth_required
-
 from bot.config.downloaders import MAX_DURATION_SECONDS
 
 
@@ -471,15 +468,6 @@ async def process_job(job: Dict, bot: Bot):
 			ctx.status = "failed"
 			ctx.fallback_reason = "info_unavailable"
 			ctx.error_message = str(e)
-			if isinstance(e, YouTubeAuthRequired):
-				try:
-					await notify_admin_auth_required(bot)
-				except Exception as alert_exc:
-					logger.warning(
-						"[worker] failed to notify admin about browser auth: %s",
-						alert_exc,
-					)
-
 			# log_youtube_error(
 			# 	error_type="fetch_info",
 			# 	video_id=ctx.video_id,

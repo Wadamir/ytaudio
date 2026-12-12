@@ -191,25 +191,6 @@ docker compose -f docker-compose.dev.yml up --build
 docker compose up -d --build
 ```
 
-### YouTube browser authorization
-
-When YouTube requires manual authorization, start or check the browser service:
-
-```bash
-docker compose -f docker-compose.dev.yml up -d youtube-auth
-docker compose -f docker-compose.dev.yml logs -f youtube-auth
-```
-
-Open noVNC at `http://127.0.0.1:6080/vnc.html`, log in to YouTube, complete
-2FA/Captcha if requested, and then send `/auth_youtube` to the bot. Use the
-`Export cookies` button after authorization. The browser service writes
-exported cookies to `storage/auth/cookies.txt` and the root `cookies.txt`;
-the auth copy is updated atomically.
-If either copy is newer when the bot starts, the bot synchronizes the older
-copy. Its proxy
-connections use the configured `YT_PROXY_TYPE` preference and fall back to the
-other configured proxy type.
-
 The bot stores the last successful Telegram and YouTube yt-dlp routes in its
 SQLite database and tries each saved route first. If that route fails, it
 checks the configured routes and saves the next successful one. Keep

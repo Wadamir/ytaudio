@@ -8,7 +8,6 @@ services:
     volumes:
       - ./storage/audio:/storage/audio
       - ./storage/db:/storage/db
-      - ./storage/auth:/storage/auth
       - ./cookies.txt:/cookies.txt
     networks:
       - ytaudio_net
@@ -16,30 +15,9 @@ services:
       - PYTHONPATH=/app
       # Preserve distinct primary/secondary proxies from .env for route selection.
       - YT_ROUTING_MODE=${YT_ROUTING_MODE:-direct_proxy}
-      - YTDLP_COOKIES_PATH=/storage/auth/cookies.txt
-      - YOUTUBE_AUTH_URL=http://youtube-auth:8081
-      - YOUTUBE_AUTH_NOVNC_URL=${YOUTUBE_AUTH_NOVNC_URL:-http://localhost:6080/vnc.html}
+      - YTDLP_COOKIES_PATH=/cookies.txt
     depends_on:
-      - youtube-auth
       - bgutil-provider
-
-  youtube-auth:
-    build:
-      context: ./browser
-    container_name: tg-ytaudio-browser-auth
-    restart: unless-stopped
-    env_file:
-      - .env
-    ports:
-      - "127.0.0.1:6080:6080"
-    volumes:
-      - ./storage/auth:/storage/auth
-      - ./cookies.txt:/cookies.txt
-    networks:
-      - ytaudio_net
-    environment:
-      - INITIAL_COOKIES_FILE=/cookies.txt
-      - YOUTUBE_AUTH_API_PORT=8081
 
   bgutil-provider:
     image: brainicism/bgutil-ytdlp-pot-provider:2.0.2

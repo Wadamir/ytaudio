@@ -31,8 +31,6 @@ from .errors import (
 	DownloadFailed,
 	FetchInfoFailed,
 	NoUnencryptedAudioFormat,
-	YouTubeAuthRequired,
-	is_browser_auth_required,
 )
 from .stages import DownloadStage
 from .utils import notify
@@ -219,8 +217,6 @@ class YouTubeDownloader(BaseDownloader):
 				return info
 
 			except yt_dlp.utils.DownloadError as e:
-				if is_browser_auth_required(e):
-					last_auth_error = e
 				if self._is_youtube_block_error(e):
 					mark_403(route.key)
 					logger.warning(
@@ -263,10 +259,6 @@ class YouTubeDownloader(BaseDownloader):
 					result=route_result,
 				)
 
-		if last_auth_error:
-			raise YouTubeAuthRequired(
-				f"YouTube requires browser authorization: {last_auth_error}"
-			) from last_auth_error
 		if last_route_error:
 			raise last_route_error
 		raise FetchInfoFailed("All transport routes failed")
