@@ -86,6 +86,16 @@ class RouteAffinityTests(unittest.TestCase):
 			)
 		)
 
+	def test_youtube_player_clients_use_stable_web_fallbacks(self):
+		ytdl = YouTubeDownloader()
+		ctx = DownloadContext(user_id=1, video_url="https://youtu.be/test")
+		opts = ytdl._base_opts(ctx)
+
+		self.assertEqual(
+			opts["extractor_args"]["youtube"]["player_client"],
+			["web_safari", "web_embedded", "web"],
+		)
+
 	def test_image_only_info_is_not_usable_for_audio_download(self):
 		self.assertFalse(
 			YouTubeDownloader._has_audio_format(

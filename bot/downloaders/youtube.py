@@ -333,7 +333,7 @@ class YouTubeDownloader(BaseDownloader):
 			},		
 			"extractor_args": {
 				"youtube": {
-					"player_client": ["web", "android"],
+					"player_client": ["web_safari", "web_embedded", "web"],
 				},
 				"youtubepot-bgutilhttp": {
 					"base_url": ["http://bgutil-provider:4416"],
