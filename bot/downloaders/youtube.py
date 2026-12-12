@@ -262,6 +262,16 @@ class YouTubeDownloader(BaseDownloader):
 				)
 				last_route_error = e
 				continue
+			except Exception as e:
+				error_text = str(e).strip().splitlines()[0][:300] or "unknown error"
+				logger.warning(
+					"[downloader] route %s extraction raised %s: %s; trying next route",
+					route.key,
+					type(e).__name__,
+					error_text,
+				)
+				last_route_error = e
+				continue
 			finally:
 				log_duration(
 					logger,

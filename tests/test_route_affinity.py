@@ -128,6 +128,34 @@ class RouteAffinityTests(unittest.TestCase):
 		self.assertEqual(info["formats"][0]["acodec"], "opus")
 		self.assertEqual(ctx.transport_route, "http_primary")
 
+	def test_non_download_error_falls_back_to_next_route(self):
+		routes = [
+			TransportRoute("direct", None),
+			TransportRoute("http_primary", "http://primary"),
+		]
+		ctx = DownloadContext(user_id=1, video_url="https://youtu.be/test")
+		ytdl = YouTubeDownloader()
+
+		with patch(
+			"bot.downloaders.youtube.iter_routes",
+			return_value=iter(routes),
+		), patch(
+			"bot.downloaders.youtube.yt_dlp.YoutubeDL",
+		) as youtube_dl:
+			instance = youtube_dl.return_value
+			instance.extract_info.side_effect = [
+				ValueError("Unexpected extractor payload"),
+				{"formats": [{"acodec": "opus", "vcodec": "none"}]},
+			]
+
+			info = ytdl._extract_info_with_strategy(
+				"https://youtu.be/test",
+				ctx,
+			)
+
+		self.assertEqual(info["formats"][0]["acodec"], "opus")
+		self.assertEqual(ctx.transport_route, "http_primary")
+
 
 if __name__ == "__main__":
 	unittest.main()
