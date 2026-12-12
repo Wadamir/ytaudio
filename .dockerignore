@@ -23,6 +23,8 @@ build/
 # Docker
 Dockerfile
 docker-compose.yml
+cookies.txt
+storage/auth/
 
 # OS
 .DS_Store

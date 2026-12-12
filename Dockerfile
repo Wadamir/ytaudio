@@ -20,9 +20,8 @@ COPY bot/requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir -r /app/requirements.txt && \
     pip install --no-cache-dir "python-telegram-bot[socks]"
 
-# Copy application source code and authentication files
+# Copy application source code
 COPY bot /app/bot
-COPY cookies.txt /cookies.txt
 
 ENV PYTHONPATH=/app
 

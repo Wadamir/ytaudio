@@ -3,7 +3,7 @@ import sqlite3
 from pathlib import Path
 from typing import Optional
 from datetime import timedelta
-from bot.utils.time import utc_now_iso, utc_today_iso, parse_iso_datetime
+from bot.utils.time import utc_now, utc_now_iso, utc_today_iso, parse_iso_datetime
 
 
 DB_PATH = Path(os.getenv("DB_PATH", "/storage/db/bot.sqlite3"))
@@ -1351,27 +1351,29 @@ def get_youtube_errors_by_type() -> dict[str, int]:
 
 def get_failed_downloads_last_24h() -> list[dict]:
 	with get_conn() as conn:
+		cutoff = (utc_now() - timedelta(days=1)).isoformat()
 		cur = conn.execute("""
 			SELECT
 				error_message,
 				COUNT(*) as cnt
 			FROM downloads
 			WHERE status = 'failed'
-				AND created_at >= datetime('now', '-1 day')
+				AND created_at >= ?
 				AND error_message IS NOT NULL
 			GROUP BY error_message
 			ORDER BY cnt DESC
-		""")
+		""", (cutoff,))
 		return [{"error": r[0], "count": r[1]} for r in cur.fetchall()]
 
 def count_youtube_errors_last_minutes(error_type: list[str], minutes: int) -> int:
 	with get_conn() as conn:
 		placeholders = ','.join('?' for _ in error_type)
+		cutoff = (utc_now() - timedelta(minutes=minutes)).isoformat()
 		query = f"""
 			SELECT COUNT(*)
 			FROM youtube_errors
 			WHERE error_type IN ({placeholders})
-				AND created_at >= datetime('now', '-{minutes} minutes')
+				AND created_at >= ?
 		"""
-		cur = conn.execute(query, error_type)
+		cur = conn.execute(query, [*error_type, cutoff])
 		return cur.fetchone()[0]

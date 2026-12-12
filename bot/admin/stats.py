@@ -1,4 +1,5 @@
 import logging
+from html import escape
 from telegram import Update # type: ignore
 from telegram.ext import ContextTypes # type: ignore
 
@@ -45,6 +46,10 @@ LABELS = {
 }
 
 logger = logging.getLogger(__name__)
+
+
+def html_text(value) -> str:
+	return escape(str(value), quote=False)
 
 
 def build_admin_stats_text() -> str:
@@ -101,7 +106,7 @@ def build_admin_stats_text() -> str:
 		lines.append("• Top users today:")
 		for u in top_users_today:
 			name = u["username"] or u["first_name"] or str(u["user_id"])
-			lines.append(f"  – {name}: {fmt_int(u['downloads_count'])}")
+			lines.append(f"  – {html_text(name)}: {fmt_int(u['downloads_count'])}")
 	lines.append("")
 	
 	# 💰 Donations
@@ -111,14 +116,14 @@ def build_admin_stats_text() -> str:
 		lines.append("• All-time top donators:")
 		for u in top_donators:
 			name = u["username"] or u["first_name"] or str(u["user_id"])
-			lines.append(f"  – {name}: {fmt_int(u['total_donated'])} stars")
+			lines.append(f"  – {html_text(name)}: {fmt_int(u['total_donated'])} stars")
 		lines.append("")
 
 	if top_donators_today:
 		lines.append("• Top donators today:")
 		for u in top_donators_today:
 			name = u["username"] or u["first_name"] or str(u["user_id"])
-			lines.append(f"  – {name}: {fmt_int(u['total_donated'])} stars")
+			lines.append(f"  – {html_text(name)}: {fmt_int(u['total_donated'])} stars")
 	lines.append("")
 			
 	# 📥 Downloads
@@ -152,7 +157,7 @@ def build_admin_stats_text() -> str:
 	for mode, data in latency_by_mode.items():
 		mode_label = LABELS.get(mode, mode)
 		lines.append(
-			f"• {mode_label}: {fmt_int(data['count'])} | "
+			f"• {html_text(mode_label)}: {fmt_int(data['count'])} | "
 			f"avg {fmt_int(data['avg_processing_time_ms'])} ms"
 		)
 	lines.append("")
@@ -161,11 +166,11 @@ def build_admin_stats_text() -> str:
 	lines.append("🚨 <b>YouTube Errors</b>")
 	lines.append(f"• Total / Today: <b>{fmt_int(total_errors)}</b> / <b>{fmt_int(errors_today)}</b>")
 	for etype, cnt in sorted(errors_by_type.items()):
-		lines.append(f"• HTTP {etype}: {fmt_int(cnt)}")
+		lines.append(f"• HTTP {html_text(etype)}: {fmt_int(cnt)}")
 	if errors_downloads:
 		lines.append("• Failed downloads last 24h:")
 		for e in errors_downloads[:5]:
-			lines.append(f"• {fmt_int(e['count'])} x {e['error'][:80]}")
+			lines.append(f"• {fmt_int(e['count'])} x {html_text(e['error'][:80])}")
 	else:
 		lines.append("✅ <b>No errors in last 24h</b>")
 	lines.append("")
@@ -209,14 +214,14 @@ def build_users_stats_text() -> str:
 		lines.append("• Top users today:")
 		for u in top_users_today:
 			name = u["username"] or u["first_name"] or str(u["user_id"])
-			lines.append(f"  – {name}: {fmt_int(u['downloads_count'])}")
+			lines.append(f"  – {html_text(name)}: {fmt_int(u['downloads_count'])}")
 		lines.append("")
 
 	if top_users:
 		lines.append("• All-time top users:")
 		for u in top_users:
 			name = u["username"] or u["first_name"] or str(u["user_id"])
-			lines.append(f"  – {name}: {fmt_int(u['downloads_count'])}")
+			lines.append(f"  – {html_text(name)}: {fmt_int(u['downloads_count'])}")
 		lines.append("")
 
 	lines.append("💰 <b>Donations</b>")
@@ -225,14 +230,14 @@ def build_users_stats_text() -> str:
 		lines.append("• All-time top donators:")
 		for u in top_donators:
 			name = u["username"] or u["first_name"] or str(u["user_id"])
-			lines.append(f"  – {name}: {fmt_int(u['total_donated'])} stars")
+			lines.append(f"  – {html_text(name)}: {fmt_int(u['total_donated'])} stars")
 		lines.append("")
 
 	if top_donators_today:
 		lines.append("• Top donators today:")
 		for u in top_donators_today:
 			name = u["username"] or u["first_name"] or str(u["user_id"])
-			lines.append(f"  – {name}: {fmt_int(u['total_donated'])} stars")
+			lines.append(f"  – {html_text(name)}: {fmt_int(u['total_donated'])} stars")
 		lines.append("")		
 
 	return "\n".join(lines)
@@ -283,7 +288,7 @@ def build_downloads_stats_text() -> str:
 		lines.append("🚚 <b>Delivery methods</b>")
 		for method, count in by_delivery.items():
 			label = LABELS.get(method, method)
-			lines.append(f"• {label}: <b>{fmt_int(count)}</b>")
+			lines.append(f"• {html_text(label)}: <b>{fmt_int(count)}</b>")
 		lines.append("")
 
 	# ⚡ Performance by mode
@@ -292,7 +297,7 @@ def build_downloads_stats_text() -> str:
 		for mode, data in latency_by_mode.items():
 			mode_label = LABELS.get(mode, mode)
 			lines.append(
-				f"• {mode_label}: {fmt_int(data['count'])} | "
+				f"• {html_text(mode_label)}: {fmt_int(data['count'])} | "
 				f"avg {fmt_int(data['avg_processing_time_ms'])} ms"
 			)
 

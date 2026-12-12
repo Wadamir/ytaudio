@@ -5,11 +5,11 @@ HTTP_PROXY_SECONDARY = os.getenv("HTTP_PROXY_SECONDARY", "").strip()
 
 SOCKS_PROXY_PRIMARY = os.getenv(
 	"SOCKS_PROXY_PRIMARY",
-	os.getenv("YT_PROXY_PRIMARY", "socks5h://ytaudio_net:1080"),
+	os.getenv("YT_PROXY_PRIMARY", ""),
 ).strip()
 SOCKS_PROXY_SECONDARY = os.getenv(
 	"SOCKS_PROXY_SECONDARY",
-	os.getenv("YT_PROXY_SECONDARY", "socks5h://ytaudio_net:1081"),
+	os.getenv("YT_PROXY_SECONDARY", ""),
 ).strip()
 
 TG_PROXY_TYPE = os.getenv("TG_PROXY_TYPE", "http").strip().lower()
