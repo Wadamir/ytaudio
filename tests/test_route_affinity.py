@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from bot.db import db
 from bot.downloaders.youtube import YouTubeDownloader
+from bot.downloaders.base import DownloadContext
 from bot.transport import state, strategy
 from bot.transport.exceptions import is_route_format_error
 from bot.transport.routes import TransportRoute
@@ -96,6 +97,36 @@ class RouteAffinityTests(unittest.TestCase):
 				{"formats": [{"acodec": "opus", "vcodec": "none"}]}
 			)
 		)
+
+	def test_unknown_info_error_falls_back_to_next_route(self):
+		import yt_dlp
+
+		routes = [
+			TransportRoute("direct", None),
+			TransportRoute("http_primary", "http://primary"),
+		]
+		ctx = DownloadContext(user_id=1, video_url="https://youtu.be/test")
+		ytdl = YouTubeDownloader()
+
+		with patch(
+			"bot.downloaders.youtube.iter_routes",
+			return_value=iter(routes),
+		), patch(
+			"bot.downloaders.youtube.yt_dlp.YoutubeDL",
+		) as youtube_dl:
+			instance = youtube_dl.return_value
+			instance.extract_info.side_effect = [
+				yt_dlp.utils.DownloadError("Incomplete data received"),
+				{"formats": [{"acodec": "opus", "vcodec": "none"}]},
+			]
+
+			info = ytdl._extract_info_with_strategy(
+				"https://youtu.be/test",
+				ctx,
+			)
+
+		self.assertEqual(info["formats"][0]["acodec"], "opus")
+		self.assertEqual(ctx.transport_route, "http_primary")
 
 
 if __name__ == "__main__":

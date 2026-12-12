@@ -189,7 +189,6 @@ class YouTubeDownloader(BaseDownloader):
 			logger.error("[diag-global] Diagnostic sequence interrupted: %s", diag_global_err)
 
 		last_route_error: Exception | None = None
-		last_auth_error: Exception | None = None
 		for route in iter_routes():
 			logger.info(
 				"[downloader] Trying to fetch info via route: %s (proxy=%s)",
@@ -239,7 +238,14 @@ class YouTubeDownloader(BaseDownloader):
 					)
 					last_route_error = e
 					continue
-				raise
+				logger.warning(
+					"[downloader] route %s failed (%s: %s); trying next route",
+					route.key,
+					type(e).__name__,
+					str(e).strip().splitlines()[0][:300] or "unknown error",
+				)
+				last_route_error = e
+				continue
 			except OSError as e:
 				if not self._is_route_connection_error(e):
 					raise
@@ -456,13 +462,6 @@ class YouTubeDownloader(BaseDownloader):
 				raise
 			except Exception as e:
 				format_error = is_route_format_error(e)
-				if not (
-					self._is_youtube_block_error(e)
-					or self._is_route_connection_error(e)
-					or format_error
-				):
-					raise
-
 				if self._is_youtube_block_error(e):
 					mark_403(route.key)
 				if format_error:
