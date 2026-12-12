@@ -43,7 +43,8 @@ async def deliver(ctx: DownloadContext, bot: Bot, chat_id: int):
         raise DeliveryFailed("No output files to deliver")
 
     if ctx.delivery_method == "telegram" or ctx.delivery_method == "telegram_split":
-        for part in ctx.output_files:
+        for index, part in enumerate(ctx.output_files, start=1):
+            ctx.delivered_parts = index - 1
             part_title = ctx.video_title
             part_duration = (
                 int(ctx.duration_seconds / len(ctx.output_files))
@@ -62,6 +63,7 @@ async def deliver(ctx: DownloadContext, bot: Bot, chat_id: int):
                 duration=part_duration,
                 caption=bot_caption
             )
+            ctx.delivered_parts = index
 
     elif ctx.delivery_method == "link":
         raise DeliveryFailed("Link delivery not implemented")

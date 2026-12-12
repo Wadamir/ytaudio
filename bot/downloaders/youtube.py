@@ -298,11 +298,12 @@ class YouTubeDownloader(BaseDownloader):
 			return "ios"
 		
 	def _base_opts(self, ctx: Optional[DownloadContext] = None):
-		if ctx.ua_profile:
+		if ctx and ctx.ua_profile:
 			ua_profile = ctx.ua_profile
 		else:
 			ua_profile = self._pick_ua_profile()
-			ctx.ua_profile = ua_profile
+			if ctx:
+				ctx.ua_profile = ua_profile
 
 		profile = USER_AGENT_PROFILES.get(ua_profile, USER_AGENT_PROFILES["desktop_chrome"])
 
@@ -578,7 +579,7 @@ class YouTubeDownloader(BaseDownloader):
 
 		# 4. Building DownloadPlan
 		plan = DownloadPlan(
-			tmp_id = f"{ctx.user_id}_{int(asyncio.get_event_loop().time() * 1000)}",
+			tmp_id = f"{ctx.user_id}_{int(time.time() * 1000)}",
 			mode = "fast_mode" if use_fast_mode else "slow_mode",
 			title = info.get("title", "unknown_title"),
 			uploader = info.get("uploader") or info.get("artist") or info.get("channel") or "YouTube",
@@ -621,7 +622,13 @@ class YouTubeDownloader(BaseDownloader):
 					route=ctx.transport_route,
 				)
 
-			files = list(plan.out_dir.glob(f"{plan.tmp_id}.*"))
+			files = sorted(
+				plan.out_dir.glob(f"{plan.tmp_id}.*"),
+				key=lambda path: (
+					path.suffix.lower() not in {".m4a", ".mp3", ".opus", ".ogg", ".aac", ".wav"},
+					path.name,
+				),
+			)
 			if not files:
 				raise DownloadFailed("No output files found after download")
 			

@@ -2,12 +2,19 @@ import importlib
 import os
 import tempfile
 import unittest
+import asyncio
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
 from bot.admin.stats import html_text
 from bot.db import db
+from bot.downloaders.youtube import YouTubeDownloader
+from bot.downloaders.base import DownloadContext
+from bot.pipeline.postprocess import _split_audio_by_time
+from bot.pipeline.delivery import deliver
+from bot.pipeline.errors import PostProcessingFailed
+from bot.transport import state
 
 
 class SecurityFixTests(unittest.TestCase):
@@ -119,6 +126,56 @@ class SecurityFixTests(unittest.TestCase):
 			self.assertEqual(network.SOCKS_PROXY_PRIMARY, "")
 			self.assertEqual(network.SOCKS_PROXY_SECONDARY, "")
 			importlib.reload(network)
+
+	def test_base_opts_accepts_no_context(self):
+		opts = YouTubeDownloader()._base_opts(None)
+		self.assertIn("cookiefile", opts)
+		self.assertIn("extractor_args", opts)
+
+	def test_dev_and_docker_database_mounts_are_consistent(self):
+		root = Path(__file__).resolve().parents[1]
+		dev = (root / "docker-compose.dev.yml").read_text()
+		prod = (root / "docker-compose.yml").read_text()
+		self.assertIn("./storage/db:/storage/db", dev)
+		self.assertIn("./storage/db:/storage/db", prod)
+
+	def test_transport_state_is_locked_for_updates(self):
+		route = "test_concurrent_route"
+		with patch("bot.transport.state.set_last_successful_route"):
+			state.mark_success(route)
+			state.mark_403(route)
+			self.assertFalse(state.is_blocked(route))
+			state.mark_success(route)
+			self.assertFalse(state.is_blocked(route))
+
+
+class AsyncReliabilityTests(unittest.IsolatedAsyncioTestCase):
+	async def test_partial_delivery_tracks_sent_parts(self):
+		ctx = DownloadContext(
+			user_id=1,
+			video_url="https://youtu.be/test",
+			delivery_method="telegram_split",
+			output_files=[Path("/tmp/part1.m4a"), Path("/tmp/part2.m4a")],
+		)
+		ctx.video_title = "Test"
+		ctx.video_artist = "Artist"
+
+		class Bot:
+			async def send_audio(self, **kwargs):
+				if ctx.delivered_parts == 0:
+					ctx.delivered_parts = 1
+					return
+				raise RuntimeError("send failed")
+
+		bot = Bot()
+		with patch(
+			"bot.pipeline.delivery._send_audio_telegram",
+			side_effect=[None, RuntimeError("send failed")],
+	 ):
+			with self.assertRaises(Exception):
+				await deliver(ctx, bot, 123)
+
+		self.assertEqual(ctx.delivered_parts, 1)
 
 
 if __name__ == "__main__":

@@ -113,7 +113,10 @@ def cleanup_files(paths: Iterable[Path | None]):
 async def process_job(job: Dict, bot: Bot):
 	logger.info("[worker] received job")
 
-	ctx: DownloadContext | None = None
+	ctx = DownloadContext(
+		user_id=int(job.get("user_id", 0)),
+		video_url=str(job.get("url", "")),
+	)
 	start_ts = time.perf_counter()
 	inflight_key: str | None = None
 
@@ -588,9 +591,6 @@ async def process_job(job: Dict, bot: Bot):
 			# 	pass
 
 	finally:
-		if not ctx:
-			return
-
 		progress_active = False
 		if heartbeat_task:
 			heartbeat_task.cancel()
@@ -627,6 +627,10 @@ async def process_job(job: Dict, bot: Bot):
 					ctx.processing_time_ms,
 				)
 				text_key = "job_completed"
+			elif ctx.delivered_parts > 0:
+				ctx.status = "failed"
+				ctx.fallback_reason = "partial_delivery"
+				text_key = "partial_delivery"
 			else:
 				logger.info(
 					"[worker] job failed for %s in %d ms: %s",

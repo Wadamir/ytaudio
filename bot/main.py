@@ -310,6 +310,14 @@ def main():
 
 	register_handlers(app)
 
+	async def log_unhandled_update(update, context):
+		logging.exception(
+			"[telegram] unhandled update error",
+			exc_info=context.error,
+		)
+
+	app.add_error_handler(log_unhandled_update)
+
 	loop.run_until_complete(initialize_application_with_retries(app))
 	logging.info("Bot started")
 	app.run_polling()

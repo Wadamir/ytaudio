@@ -6,8 +6,12 @@ services:
       - .env
     volumes:
       - ./bot:/app/bot
-      - ./storage/db:/app/storage/db
-      - ./cookies.txt:/cookies.txt
+      - ./storage/db:/storage/db
+      - type: bind
+        source: ./cookies.txt
+        target: /cookies.txt
+        bind:
+          create_host_path: false
       - ./storage/auth:/storage/auth
     environment:
       - PYTHONPATH=/app

@@ -55,9 +55,11 @@ async def _split_audio_by_time(
 
 		_, stderr = await proc.communicate()
 		if proc.returncode != 0:
-			raise PostProcessingFailed(
-				"ffmpeg split failed: " + stderr.decode("utf-8", errors="ignore")
-			)
+			for part in parts:
+				part.unlink(missing_ok=True)
+			out_file.unlink(missing_ok=True)
+			message = stderr.decode("utf-8", errors="ignore")
+			raise PostProcessingFailed("ffmpeg split failed: " + message)
 
 		parts.append(out_file)
 
@@ -67,7 +69,11 @@ async def postprocess(ctx: DownloadContext):
 	if not ctx.downloaded_files or len(ctx.downloaded_files) == 0:
 		raise PostProcessingFailed("No downloaded files to process")
 	
-	file = ctx.downloaded_files[0]
+	preferred = sorted(
+		ctx.downloaded_files,
+		key=lambda path: (path.suffix.lower() not in {".m4a", ".mp3", ".opus", ".ogg", ".aac", ".wav"}, str(path)),
+	)
+	file = preferred[0]
 
 	size_mb = file.stat().st_size / 1024 / 1024
 	ctx.real_size_mb = round(size_mb, 2)

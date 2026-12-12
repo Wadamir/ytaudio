@@ -226,10 +226,6 @@ def init_db():
 
 		# --- Indexes ---
 		conn.execute("""
-			CREATE INDEX IF NOT EXISTS idx_youtube_errors_type_date
-			ON youtube_errors (error_type, created_at)
-		""")
-		conn.execute("""
 			CREATE INDEX IF NOT EXISTS idx_youtube_errors_created_at
 			ON youtube_errors(created_at);
 		""")
@@ -667,7 +663,22 @@ def can_user_download(user_id: int) -> tuple[bool, int, int, str]:
 			return False, 0, 0, "unknown"
 
 		daily_limit, plan = row
-		used_today = get_user_downloads_today(user_id, conn)
+		today = utc_today_iso()
+		successful = get_user_downloads_today(user_id, conn)
+		cur = conn.execute("""
+			SELECT COUNT(*)
+			FROM download_reservations r
+			WHERE r.user_id = ?
+				AND DATE(r.created_at) = ?
+				AND NOT EXISTS (
+					SELECT 1 FROM downloads d
+					WHERE d.user_id = r.user_id
+						AND d.video_url = r.video_url
+						AND d.status = 'success'
+						AND DATE(d.created_at) = ?
+				)
+		""", (user_id, today, today))
+		used_today = successful + cur.fetchone()[0]
 
 		return used_today < daily_limit, used_today, daily_limit, plan
 
@@ -895,6 +906,7 @@ def get_total_downloads_today() -> int:
 			SELECT COUNT(*)
 			FROM downloads
 			WHERE DATE(created_at) = ?
+				AND status = 'success'
 		""", (utc_today_iso(),))
 		return cur.fetchone()[0]
 	
@@ -926,6 +938,7 @@ def get_downloads_by_delivery_methods() -> dict[str, int]:
 				delivery_method,
 				COUNT(*) as count
 			FROM downloads
+			WHERE status = 'success'
 			GROUP BY delivery_method
 		""")
 		rows = cur.fetchall()
@@ -1406,16 +1419,3 @@ def get_failed_downloads_last_24h() -> list[dict]:
 			ORDER BY cnt DESC
 		""", (cutoff,))
 		return [{"error": r[0], "count": r[1]} for r in cur.fetchall()]
-
-def count_youtube_errors_last_minutes(error_type: list[str], minutes: int) -> int:
-	with get_conn() as conn:
-		placeholders = ','.join('?' for _ in error_type)
-		cutoff = (utc_now() - timedelta(minutes=minutes)).isoformat()
-		query = f"""
-			SELECT COUNT(*)
-			FROM youtube_errors
-			WHERE error_type IN ({placeholders})
-				AND created_at >= ?
-		"""
-		cur = conn.execute(query, [*error_type, cutoff])
-		return cur.fetchone()[0]

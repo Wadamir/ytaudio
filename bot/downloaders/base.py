@@ -28,6 +28,7 @@ class DownloadContext:
 	# result
 	status: Literal["success", "failed"] = "failed"
 	delivery_method: Optional[Literal["telegram", "telegram_split", "link", "failed"]] = "failed"
+	delivered_parts: int = 0
 	downloaded_files: Optional[list[Path]] = None
 	output_files: Optional[list[Path]] = None
 

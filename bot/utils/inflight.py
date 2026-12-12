@@ -51,11 +51,6 @@ def canonical_inflight_key(url: str) -> str:
 	return f"youtube:{video_id}" if video_id else normalized_url
 
 
-async def is_inflight(user_id: int, url: str) -> bool:
-	async with _lock:
-		_purge_expired_inflight()
-		return (user_id, url) in _inflight
-
 # async def mark_inflight(user_id: int, url: str, message_id: int):
 # 	async with _lock:
 # 		key = (user_id, url)
@@ -92,11 +87,6 @@ async def mark_inflight(
 			"messages": [message_id],
 		}
 		return True
-
-async def get_inflight_messages(user_id: int, url: str) -> List[int]:
-	async with _lock:
-		_purge_expired_inflight()
-		return list(_inflight.get((user_id, url), {}).get("messages", []))
 
 async def remove_inflight_message(user_id: int, url: str, message_id: int) -> bool:
 	async with _lock:

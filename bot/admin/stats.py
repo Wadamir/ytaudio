@@ -68,7 +68,6 @@ def build_admin_stats_text() -> str:
 	# by_delivery = get_downloads_by_delivery_methods()
 	failure_total = get_total_failures()
 	failure_today = get_total_failures_today()
-	failure_rate = get_failure_rate_today()
 	failure_rate_today = get_failure_rate_today()
 
 	# --- Performance ---
