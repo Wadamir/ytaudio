@@ -323,7 +323,6 @@ class YouTubeDownloader(BaseDownloader):
 					"path": YTDLP_JS_RUNTIME_PATH
 				}
 			},
-			"remote_components": ["ejs:github"],
 			"concurrent_fragment_downloads": 1,
 			"sleep_interval": 1,
 			"max_sleep_interval": 5,
